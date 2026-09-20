@@ -5,33 +5,6 @@
     .Call(`_fincond_favar_discount`, object)
 }
 
-#' KPS EWMA algorithm
-#' 
-#' Implementation of something
-#' 
-#' @param y variables of the measurement equation
-#' @param x variable of the factor equation
-#' @param p integer of the lag order of the VAR model
-#' @param const logical specifying whether a constant should be included in the VAR model
-#' @param Q0 matrix of the initital values
-#' @param beta0 vector of initial values
-#' @param R0 matrix of the initital values
-#' @param V0 matrix of the initital values
-#' @param lambda0 matrix of initial values
-#' @param W0 matrix of the initital values
-#' @param kappaQ forgetting factor
-#' @param kappaR decay factor
-#' @param kappaV forgetting factor
-#' @param kappaW decay factor
-#' 
-#' @details Produces a draw
-#'
-#' @noRd
-#' 
-kfs_ewma_parameters <- function(y, x, p, constant, Q0, beta0, R0, V0, lambda0, W0, kappaQ, kappaR, kappaV, kappaW) {
-    .Call(`_fincond_kfs_ewma_parameters`, y, x, p, constant, Q0, beta0, R0, V0, lambda0, W0, kappaQ, kappaR, kappaV, kappaW)
-}
-
 #' Koop and Korobilis (2014) TVP-FAVAR
 #'
 #' The estimator behind \code{\link{add_posterior_coefficients.fcimodel}}. Not
