@@ -18,6 +18,10 @@ fci <- function(object, ...) {
 #' 'Details'.
 #' @param standardize logical indicating whether the index should be rescaled to
 #' zero mean and unity variance. Defaults to \code{TRUE}.
+#' @param level the credible level of an interval around the index, or
+#' \code{NULL} for the index alone. Only available for models estimated with
+#' \code{algorithm = "FavarDiscount"}, which is the one that carries a
+#' posterior variance for the factor. See 'Details'.
 #'
 #' @details The sign and scale of a factor are not identified: multiplying the
 #' factor by \eqn{-1} and its loadings by \eqn{-1} leaves the model unchanged.
@@ -31,7 +35,15 @@ fci <- function(object, ...) {
 #' with mixed data -- spreads rising as prices fall -- name a reference series
 #' with \code{sign_on} and read the index against it.
 #'
-#' @return A time-series object.
+#' An interval is available only under \code{"FavarDiscount"}, and conditions on
+#' the estimated parameter paths: it is the smoothed variance of the state the
+#' Kalman recursions return, which is exact given those paths but does not carry
+#' uncertainty about the loadings and the transition coefficients into the index.
+#' That is the one approximation the factor forces on the estimator, and the
+#' interval is narrower than a simulated one for exactly that reason.
+#'
+#' @return A time-series object. With \code{level} it has the three columns
+#' \code{lower}, \code{fci} and \code{upper}.
 #'
 #' @examples
 #'
@@ -54,7 +66,7 @@ fci <- function(object, ...) {
 #' @rdname fci
 #' @export
 fci.fcimodel <- function(object, factor = 1, sign_on = NULL,
-                         standardize = TRUE, ...) {
+                         standardize = TRUE, level = NULL, ...) {
 
   .fci_require_posterior(object)
 
@@ -65,6 +77,19 @@ fci.fcimodel <- function(object, factor = 1, sign_on = NULL,
 
   index <- object[["posterior"]][["factors"]][, factor]
   load <- factor_loadings(object, factor = factor)
+
+  spread <- NULL
+  if (!is.null(level)) {
+    if (length(level) != 1 || !is.finite(level) || level <= 0 || level >= 1) {
+      stop("Argument 'level' must be a single value in (0, 1).")
+    }
+    if (is.null(object[["posterior"]][["factors_sd"]])) {
+      stop("This model carries no posterior variance for the factor, so no ",
+           "interval can be computed from it. Estimate it with ",
+           "create_fcimodel(..., algorithm = \"FavarDiscount\").")
+    }
+    spread <- as.matrix(object[["posterior"]][["factors_sd"]])[, factor]
+  }
 
   # The average loading over the sample, one number per financial series. Which
   # of them decides the sign is what `sign_on` chooses.
@@ -79,11 +104,21 @@ fci.fcimodel <- function(object, factor = 1, sign_on = NULL,
     index <- -index
   }
 
+  # The interval is symmetric, so the sign convention leaves it alone and only
+  # the rescaling below reaches it.
   if (standardize) {
     scale_by <- stats::sd(index)
     if (scale_by > 0) {
       index <- (index - mean(index)) / scale_by
+      if (!is.null(spread)) {
+        spread <- spread / scale_by
+      }
     }
+  }
+
+  if (!is.null(spread)) {
+    half <- stats::qnorm(1 - (1 - level) / 2) * spread
+    index <- cbind(lower = index - half, fci = index, upper = index + half)
   }
 
   stats::ts(index, start = stats::start(object[["posterior"]][["factors"]]),

@@ -8,7 +8,10 @@ Description: Estimates financial conditions indices from a time varying
     Korobilis (2014) <doi:10.1016/j.euroecorev.2014.07.002>. The estimator
     replaces the priors on the innovation variances of a fully Bayesian model
     with forgetting factors, so a whole index is obtained from two Kalman passes
-    rather than from posterior simulation. Model objects follow the conventions
+    rather than from posterior simulation. Also provides a time varying
+    parameter VAR with stochastic volatility that puts those priors back and is
+    still closed form, following West and Harrison (1997, ISBN:978-0-387-94725-4)
+    and Uhlig (1997) <doi:10.2307/2171812>. Model objects follow the conventions
     of the 'bvartools' package and use its generics.
 License: GPL (>= 2)
 Depends:

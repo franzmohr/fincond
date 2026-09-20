@@ -7,7 +7,7 @@
 \usage{
 fci(object, ...)
 
-\method{fci}{fcimodel}(object, factor = 1, sign_on = NULL, standardize = TRUE, ...)
+\method{fci}{fcimodel}(object, factor = 1, sign_on = NULL, standardize = TRUE, level = NULL, ...)
 }
 \arguments{
 \item{object}{an object containing an estimated model.}
@@ -24,9 +24,15 @@ index so that the average loading across all series is positive. See
 
 \item{standardize}{logical indicating whether the index should be rescaled to
 zero mean and unity variance. Defaults to \code{TRUE}.}
+
+\item{level}{the credible level of an interval around the index, or
+\code{NULL} for the index alone. Only available for models estimated with
+\code{algorithm = "FavarDiscount"}, which is the one that carries a
+posterior variance for the factor. See 'Details'.}
 }
 \value{
-A time-series object.
+A time-series object. With \code{level} it has the three columns
+\code{lower}, \code{fci} and \code{upper}.
 }
 \description{
 Extracts the estimated index from a model object and fixes its sign.
@@ -43,6 +49,13 @@ variables is positive: the index then moves with the typical series in
 \code{x}. That is only meaningful when those series point the same way, so
 with mixed data -- spreads rising as prices fall -- name a reference series
 with \code{sign_on} and read the index against it.
+
+An interval is available only under \code{"FavarDiscount"}, and conditions on
+the estimated parameter paths: it is the smoothed variance of the state the
+Kalman recursions return, which is exact given those paths but does not carry
+uncertainty about the loadings and the transition coefficients into the index.
+That is the one approximation the factor forces on the estimator, and the
+interval is narrower than a simulated one for exactly that reason.
 }
 \examples{
 

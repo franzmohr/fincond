@@ -9,8 +9,8 @@
   lambda = list(mu = 0, v = 1),
   beta = list(mu = NULL, v = NULL, kappa1 = 0.1),
   factors = list(mu = 0, v = 10),
-  u = list(v = 0.1),
-  v = list(v = 0.1),
+  u = list(v = 0.1, df = 3),
+  v = list(v = 0.1, df = NULL),
   decay = list(u = 0.96, v = 0.96, lambda = 0.99, beta = 0.99),
   ...
 )

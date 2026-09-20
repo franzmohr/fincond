@@ -26,6 +26,18 @@ index <- fci(model, sign_on = "vix")
 plot(model)
 ```
 
+`algorithm = "FavarDiscount"` swaps the two variance blocks for their conjugate
+counterparts and gives the index a credible interval:
+
+``` r
+model <- create_fcimodel(y = koop$macro[[96]], x = koop$financial, p = 4, n = 1,
+                         algorithm = "FavarDiscount")
+model <- add_posterior_coefficients(add_priors(model))
+band <- fci(model, sign_on = "vix", level = 0.9)   # lower, fci, upper
+```
+
+See below for what that changes and what it still does not.
+
 `sign_on` fixes the orientation of the index, which is otherwise arbitrary: the
 sign of a factor is not identified, so it has to be chosen rather than estimated.
 Pinning it to the VIX makes a high value mean stressed conditions. On the paper's
@@ -71,6 +83,108 @@ model cannot do.
 variances and posterior draws to go with them, use
 [dfmtools](https://github.com/franzmohr/dfmtools) instead.
 
+## Two estimators for the index
+
+`algorithm` chooses between them. `"FavarKk2014"` is the published filter, in
+which both error covariances are exponentially weighted moving averages of past
+residuals and the coefficient drift is a forgetting factor. `"FavarDiscount"`
+keeps the same model and the same two step structure, and replaces the two
+moving averages with conjugate discounting:
+
+* The loadings. Each row of `x` is a univariate regression on the state, and
+  the rows are independent because the idiosyncratic covariance is diagonal --
+  it has to be, or correlated errors would leave the factors nothing to
+  explain. So each row is a univariate dynamic linear model with a normal
+  gamma posterior and a discounted precision.
+* The transition. The equations share their regressors, so this is the same
+  matrix normal block `tvpvar()` runs, with a discounted Wishart. That also makes
+  the transition covariance a full matrix rather than the diagonal a moving
+  average of outer products could support.
+
+Both blocks are then exact Bayesian updating, so the loadings, the coefficients
+and the factor all come with posterior scales, and `fci(level = )` returns a
+credible interval. On the paper's own data the index is unchanged -- it
+correlates 0.995 with the published estimator's and still peaks in 2008 Q4 --
+while the one step ahead predictive log density over the sample improves from
+-3136 to -2956. The run takes 0.03 seconds instead of 0.01.
+
+What it does not fix is the two pass fixed point. The parameters are conditioned
+on a point factor path and the factor on point parameters, which is a Gibbs
+sampler with both draws replaced by their conditional means, and no amount of
+conjugacy inside the blocks repairs it: uncertainty about the factor never
+reaches the loadings. The interval `fci()` returns is exact given the parameter
+paths and narrower than a simulated one for that reason.
+
+## A general estimator, without the approximations
+
+`tvpvar()` estimates a time varying parameter VAR with stochastic volatility
+exactly, in closed form:
+
+``` r
+est <- tvpvar(koop$macro[[96]], p = 2, delta_beta = 0.98, delta_sigma = 0.94)
+est$posterior$coefficients_lower   # these really are credible intervals
+```
+
+The model is the matrix normal dynamic linear model of West and Harrison (1997,
+ch. 16) with Uhlig's (1997) discounted Wishart on the error precision. Two
+things let it run without a sampler. Every equation of a VAR has the same
+regressors, so the coefficient covariance factorises as `C_t` kron `Sigma_t` and
+only the small factor has to be carried; and neither the coefficient drift nor
+the volatility has a free variance parameter, because both are discounts. A
+discount is a model rather than a plug-in: `R_t = C_{t-1}/delta` is the exact
+predicted covariance of a random walk whose innovation variance depends on the
+data only through the past, and discounting the Wishart each period is a
+stochastic volatility law in its own right -- multiplicative beta shocks to the
+precision, where a Kim, Shephard and Chib sampler uses a Gaussian
+autoregression in the log variance.
+
+So every recursion is exact Bayesian updating, the posterior of the
+coefficients is matrix Student t and the posterior of the covariance is inverse
+Wishart. Setting both discount factors to one reproduces the conjugate normal
+inverse Wishart posterior of a constant coefficient VAR to machine precision,
+which is what the test suite checks. A five variable VAR with four lags over
+200 quarters takes about three milliseconds.
+
+What this costs against a sampler is worth stating: the volatility does not mean
+revert, and one discount factor stands in for both the persistence and the
+variance of the volatility process. `loglik` is the one step ahead predictive
+log density, which is what settles whether that matters on a given dataset --
+both against a competing discount factor and against a simulated TVP-SV model.
+
+`tvpvar_dma()` runs a grid of discount factors and averages them by their
+predictive likelihood, in the manner of Raftery, Karny and Ettler (2010). At
+`alpha = 1` the weights are exact posterior model probabilities; below one they
+forget, so which amount of drift is preferred may change over the sample. The
+averaged posterior is a mixture of matrix Student t distributions, and its
+interval is the exact quantile of that mixture rather than a normal
+approximation to it.
+
+The factor augmented estimator is the same machinery with a latent factor added,
+and it is the factor that costs it the exactness: `tvpvar()` has no second block
+to condition on.
+
+### Against a sampler
+
+On `koop$macro[[96]]` with two lags, against the `VarTvpStochvol` Gibbs sampler
+in [BayesTS](https://github.com/franzmohr/BayesTS), both given the same data and
+the same presample volatility level:
+
+|                                    | BayesTS | `tvpvar()` |
+| ---------------------------------- | ------: | ---------: |
+| full sample estimate               |  33.2 s |    0.002 s |
+| 30 expanding window forecasts      | 375.0 s |    0.010 s |
+| root mean squared one step error   |  0.5096 |     0.4874 |
+| cumulative log predictive score    |  -51.84 |     -48.11 |
+
+The volatility paths agree closely -- correlations of 0.88, 0.92 and 0.98 -- but
+sit at different levels, because the two models divide the same variation
+between coefficient drift and noise differently. The sampler's log score is a
+Gaussian fit to its forecast draws, which is the one approximation in the
+comparison; everything on the right is exact. The expanding window costs the
+sampler thirty separate chains and `tvpvar()` nothing at all, since a filter is
+recursive and one pass already reports the one step ahead predictive of every
+period.
+
 ## Two deviations from the published code
 
 * **Lags of the state.** The replication code never fills the lag blocks of the
@@ -98,6 +212,9 @@ Koop, G., & Korobilis, D. (2014). A new index of financial conditions.
 
 Raftery, A. E., Kárný, M., & Ettler, P. (2010). Online prediction under model
 uncertainty via dynamic model averaging. *Technometrics, 52*(1), 52–66.
+
+Uhlig, H. (1997). Bayesian vector autoregressions with stochastic volatility.
+*Econometrica, 65*(1), 59–73. <https://doi.org/10.2307/2171812>
 
 West, M., & Harrison, J. (1997). *Bayesian forecasting and dynamic models*
 (2nd ed.). New York: Springer.
