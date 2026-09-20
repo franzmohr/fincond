@@ -16,7 +16,7 @@ Description: Estimates financial conditions indices from a time varying
 License: GPL (>= 2)
 Depends:
     R (>= 3.5),
-    bvartools (>= 1.0.0)
+    bvartools (>= 0.3.0.9000)
 Imports: grDevices, graphics, Rcpp (>= 1.0.12), stats
 LinkingTo: Rcpp, RcppArmadillo
 Suggests: knitr, rmarkdown, testthat (>= 3.0.0)
