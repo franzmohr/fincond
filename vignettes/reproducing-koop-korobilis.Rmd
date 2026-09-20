@@ -76,6 +76,49 @@ The peak is `r as_quarter(as.numeric(time(index)[which.max(index)]))`, ahead
 of 1982, 1974 and 1981 -- the same ordering reported in the paper and in
 `README.md`.
 
+## How sure is it?
+
+Nothing above is a posterior. The estimator of Koop and Korobilis replaces the
+priors on both error covariances with exponentially weighted moving averages of
+past squared residuals, and a moving average is a plug in, so the path plotted
+above is a single number per quarter with no uncertainty attached to it.
+
+`algorithm = "FavarDiscount"` keeps the same model and swaps those two moving
+averages for conjugate discounting, which is exact Bayesian updating and costs
+about as much. `fci()` will then return an interval:
+
+```{r interval-fit}
+exact <- create_fcimodel(y = koop$macro[[96]], x = koop$financial,
+                         p = 4, n = 1, algorithm = "FavarDiscount")
+exact <- add_posterior_coefficients(add_priors(exact))
+
+interval <- fci(exact, sign_on = "vix", level = 0.9)
+```
+
+```{r interval-plot}
+dates <- as.numeric(time(interval))
+
+plot(dates, interval[, "fci"], type = "n", ylim = range(interval),
+     xlab = "", ylab = "Index",
+     main = "Financial conditions index, 90% credible interval")
+polygon(c(dates, rev(dates)),
+        c(interval[, "lower"], rev(interval[, "upper"])),
+        col = "grey85", border = NA)
+lines(dates, interval[, "fci"], lwd = 2, col = "firebrick")
+lines(dates, as.numeric(index), lwd = 1.5, lty = "dashed", col = "grey20")
+abline(h = 0, lty = "dashed", col = "grey40")
+legend("topleft", legend = c("FavarDiscount", "FavarKk2014"),
+       col = c("firebrick", "grey20"), lty = c("solid", "dashed"), lwd = 2,
+       bty = "n")
+```
+
+The two indices are `r round(cor(as.numeric(interval[, "fci"]), as.numeric(index)), 3)`
+correlated and peak in the same quarter, which is the point: the conjugate
+blocks change what is known about the index rather than where it goes. What is
+new is the band, and it is worth reading before any two quarters are ranked
+against each other. `vignette("closed-form-bayes")` covers the estimator, and
+says what about it is still approximate.
+
 ## Factor loadings
 
 Each financial series has its own, time varying exposure to the index.

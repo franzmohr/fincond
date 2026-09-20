@@ -631,6 +631,25 @@ Every setting returns the same trough and a correlation of at least 0.99 with
 the baseline, including the one that switches time variation off entirely. The
 Austrian index is not an artefact of the discounting.
 
+What that table cannot show is how precisely any one of those paths is pinned
+down, because this estimator returns no posterior to take an interval from.
+Re-estimating with `algorithm = "FavarDiscount"` does, at much the same cost,
+and on a sample this short the width of that band is worth knowing before two
+quarters are ranked against each other:
+
+```{r decay-band}
+banded <- create_fcimodel(y = at$macro, x = at$financial, p = 4, n = 1,
+                          algorithm = "FavarDiscount")
+banded <- add_posterior_coefficients(add_priors(banded))
+band <- fci(banded, sign_on = "esi", level = 0.9)
+
+c(correlation = round(cor(as.numeric(band[, "fci"]), as.numeric(index)), 3),
+  mean_half_width = round(mean(band[, "upper"] - band[, "fci"]), 2))
+```
+
+See `vignette("closed-form-bayes")` for what that estimator does differently and
+what remains approximate about it.
+
 ## A recursive index
 
 The paper's second exercise re-estimates the index once per real-time vintage.

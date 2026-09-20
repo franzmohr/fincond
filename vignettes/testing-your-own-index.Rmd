@@ -294,7 +294,12 @@ worth more to a reader starting out than the settings that worked.
   factor settings in `?add_priors`, and dropping the national block: every
   resulting ratio sat within a hundredth of the baseline.
 * **Selecting on the likelihood.** `posterior$loglik` does not track
-  out-of-sample accuracy.
+  out-of-sample accuracy *of the second stage*. It is a proper scoring rule for
+  the model's own density forecasts, and
+  `vignette("closed-form-bayes")` uses it that way to choose how much drift to
+  allow; it is not a guide to whether the extracted index forecasts
+  unemployment. Those are different questions and this one answers the second
+  badly.
 * **Assuming AR(1) is the worst case.** It is not. Adding lags improves the
   autoregression at short horizons, enough that an AR(2) beats the random walk
   at one and two quarters in six and seven of the eleven regions. The index
@@ -406,6 +411,13 @@ and `vignette("austria-deep-dive")` uses both.
 variables are the revised figures throughout. Where your country publishes
 vintages, use them: it is the one improvement here that would make the exercise
 strictly more honest rather than merely different.
+
+**The index is estimated, not observed.** Every ratio above treats the index as
+a known regressor. It is not, and under
+`algorithm = "FavarDiscount"` the size of that uncertainty can at least be
+looked at: `fci(model, level = 0.9)` returns a credible interval around the
+path. Carrying it through the second stage is not something the workflow here
+does.
 
 **Eleven countries are not eleven observations.** They share a monetary policy
 and much of a business cycle, so the counts above describe a correlated panel
