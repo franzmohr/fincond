@@ -15,7 +15,7 @@ Description: Estimates financial conditions indices from a time varying
     of the 'bvartools' package and use its generics.
 License: GPL (>= 2)
 Depends:
-    R (>= 3.5),
+    R (>= 4.0.0),
     bvartools (>= 0.3.0.9000)
 Imports: grDevices, graphics, Rcpp (>= 1.0.12), stats
 LinkingTo: Rcpp, RcppArmadillo
