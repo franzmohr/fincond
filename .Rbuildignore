@@ -5,3 +5,4 @@
 ^LICENSE\.md$
 ^fincond_test\.R$
 ^tools$
+^check-docker$

@@ -204,6 +204,30 @@ period.
 remotes::install_github("franzmohr/fincond")
 ```
 
+## Checks before pushing
+
+The continuous integration runs on Linux, macOS and Windows runners, and the
+things that pass on one machine and fail on another here are the compiled
+code, the system dependencies and the vignette building. So the GitHub test
+suite is run locally in Docker before anything is pushed:
+
+``` sh
+bash tools/check-docker.sh
+```
+
+That builds an image from `tools/docker/Dockerfile` — `rocker/r-ver` plus
+pandoc, ghostscript and qpdf, with the dependencies taken from the
+`DESCRIPTION`, `Remotes` included — and runs the same `R CMD build` and
+`R CMD check --as-cran` arguments as `.github/workflows/R-CMD-check.yaml`,
+failing on a warning just as the workflow does. The check output is left in
+`check-docker/`.
+
+`--r-version devel` or `--r-version 4.4.3` checks against the other legs of
+the matrix, `--coverage` adds the `covr` pass from
+`.github/workflows/test-coverage.yaml`, and `--refresh` reinstalls the
+dependencies rather than reusing the cached image layer, which is what picks
+up a new `bvartools` commit.
+
 ## References
 
 Koop, G., & Korobilis, D. (2014). A new index of financial conditions.
