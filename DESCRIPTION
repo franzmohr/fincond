@@ -12,12 +12,13 @@ Description: Estimates financial conditions indices from a time varying
     parameter VAR with stochastic volatility that puts those priors back and is
     still closed form, following West and Harrison (1997, ISBN:978-0-387-94725-4)
     and Uhlig (1997) <doi:10.2307/2171812>. Model objects follow the conventions
-    of the 'bvartools' package and use its generics.
+    of 'bayests', the infrastructure shared by the packages that run the
+    samplers of the 'BayesTS' library, and use its generic functions.
 License: GPL (>= 2)
 Depends:
     R (>= 4.0.0),
-    bvartools (>= 0.3.0.9000)
-Imports: grDevices, graphics, Rcpp (>= 1.0.12), stats
+    bvartools (>= 1.0.0.9000)
+Imports: bayests (>= 0.1.0), grDevices, graphics, Rcpp (>= 1.0.12), stats
 LinkingTo: Rcpp, RcppArmadillo
 Suggests: knitr, rmarkdown, testthat (>= 3.0.0)
 SystemRequirements: GNU make
@@ -25,7 +26,7 @@ LazyData: true
 Encoding: UTF-8
 URL: https://github.com/franzmohr/fincond
 BugReports: https://github.com/franzmohr/fincond/issues
-Remotes: franzmohr/bvartools
+Remotes: franzmohr/bayests-r, franzmohr/bvartools
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.0
 VignetteBuilder: knitr

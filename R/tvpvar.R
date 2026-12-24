@@ -52,14 +52,22 @@
 #' and the variance of the volatility process, so \code{delta_sigma} is not the
 #' same object as the autoregressive parameter of a log volatility. Since the
 #' degrees of freedom converge to \eqn{1 / (1 - \delta_\sigma)} regardless of
-#' the prior, a small \code{delta_sigma} cannot support a large \eqn{K}; the
-#' function warns when it will not.
+#' the prior, a small \code{delta_sigma} cannot support a large \eqn{K}. Below
+#' \eqn{K} the inverse Wishart is improper and every scale read off it is
+#' meaningless, which \code{\link[bvartools]{check_discount_specification}}
+#' refuses for every model of this family alike. Between \eqn{K} and
+#' \eqn{K + 2} it is proper but its mean need not exist, which is a posterior
+#' estimate of \eqn{\Sigma_t} that is not an estimate of anything, so the
+#' function warns there as well.
 #'
 #' \code{priors} is a list with elements
 #' \describe{
-#'   \item{\code{coefficients}}{a list with \code{mu}, the prior mean of
-#'   \eqn{\Theta_0} as an \eqn{n \times K} matrix, and \code{v}, its
-#'   \eqn{n \times n} covariance factor. Default zero and the identity.}
+#'   \item{\code{coefficients}}{a list with \code{mean}, the prior mean of
+#'   \eqn{\Theta_0} as an \eqn{n \times K} matrix, and \code{cov}, its
+#'   \eqn{n \times n} covariance factor. Default zero and the identity. The
+#'   prior is a matrix normal, and the names are the \pkg{bayests} ones for
+#'   that, rather than the \code{mu} and \code{v_inv} of a prior over the
+#'   vectorised coefficients, which this is not.}
 #'   \item{\code{sigma}}{a list with \code{df}, the prior degrees of freedom,
 #'   and \code{scale}, the \eqn{K \times K} prior estimate of \eqn{\Sigma}.
 #'   Default \eqn{K + 2} and the diagonal matrix of the sample variances of
@@ -132,6 +140,17 @@ tvpvar <- function(y, x = NULL, p = 1, constant = TRUE,
 
   tt_full <- nrow(y)
   k <- ncol(y)
+
+  # What a discounted model cannot be is bayests's to say, not this package's:
+  # the same refusals reach any model of this family, and BayesTS raises them
+  # against a model file that has already been written. Asked here, they arrive
+  # while the specification is still an argument. The floor on 'delta_sigma' is
+  # the one that bites -- the degrees of freedom of the discounted Wishart
+  # settle at 1 / (1 - delta_sigma) whatever the prior asks for, and below k the
+  # inverse Wishart is improper.
+  bvartools::check_discount_specification(k = k, delta_beta = delta_beta,
+                                          delta_sigma = delta_sigma)
+
   # ts() names an unnamed matrix "Series 1" and the rest at construction, so
   # these are only NULL for a bare matrix.
   y_names <- dimnames(y)[[2]]
@@ -198,14 +217,14 @@ tvpvar <- function(y, x = NULL, p = 1, constant = TRUE,
   if (is.null(prior_beta)) {
     prior_beta <- list()
   }
-  if (is.null(prior_beta[["mu"]])) {
-    prior_beta[["mu"]] <- matrix(0, n_reg, k)
+  if (is.null(prior_beta[["mean"]])) {
+    prior_beta[["mean"]] <- matrix(0, n_reg, k)
   }
-  if (is.null(prior_beta[["v"]])) {
-    prior_beta[["v"]] <- diag(1, n_reg)
+  if (is.null(prior_beta[["cov"]])) {
+    prior_beta[["cov"]] <- diag(1, n_reg)
   }
-  prior_beta[["mu"]] <- matrix(prior_beta[["mu"]], n_reg, k)
-  prior_beta[["v"]] <- matrix(prior_beta[["v"]], n_reg, n_reg)
+  prior_beta[["mean"]] <- matrix(prior_beta[["mean"]], n_reg, k)
+  prior_beta[["cov"]] <- matrix(prior_beta[["cov"]], n_reg, n_reg)
 
   prior_sigma <- priors[["sigma"]]
   if (is.null(prior_sigma)) {
@@ -234,7 +253,8 @@ tvpvar <- function(y, x = NULL, p = 1, constant = TRUE,
   priors <- list(coefficients = prior_beta, sigma = prior_sigma)
 
   result <- .tvpvar_discount(y = y_eff, f = z,
-                             m0 = prior_beta[["mu"]], c0 = prior_beta[["v"]],
+                             m0 = prior_beta[["mean"]],
+                             c0 = prior_beta[["cov"]],
                              n0 = prior_sigma[["df"]],
                              s0 = prior_sigma[["scale"]],
                              delta_beta = delta_beta,
@@ -297,7 +317,7 @@ tvpvar <- function(y, x = NULL, p = 1, constant = TRUE,
 
   object <- list(
     data = list(y = as_ts(y_eff, y_names), z = as_ts(z, z_names)),
-    model = list(algorithm = "VarDiscountWishart",
+    model = list(algorithm = "VarTvpDiscount",
                  p = p, constant = constant, k = k, n_reg = n_reg,
                  smooth = smooth, level = level,
                  names = list(y = y_names, z = z_names)),

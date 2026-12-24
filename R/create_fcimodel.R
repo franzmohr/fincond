@@ -22,7 +22,7 @@
 #' @param algorithm the estimator to use. \code{"FavarKk2014"} is the filter of
 #' Koop and Korobilis (2014), in which the variances are forgetting factors and
 #' the result is one path per quantity rather than a posterior.
-#' \code{"FavarDiscount"} replaces the two variance blocks with their conjugate
+#' \code{"FavarTvpDiscount"} replaces the two variance blocks with their conjugate
 #' discounted counterparts, which makes both parameter blocks exact Bayesian
 #' updating and attaches credible intervals to the loadings, the coefficients
 #' and the index. See \code{\link{add_priors.fcimodel}} for what each one needs.
@@ -106,7 +106,7 @@
 #' @export
 create_fcimodel <- function(y, x, p = 4, n = 1, constant = TRUE,
                             normalize_x = TRUE, iterations = 1,
-                            algorithm = c("FavarKk2014", "FavarDiscount")) {
+                            algorithm = c("FavarKk2014", "FavarTvpDiscount")) {
 
   algorithm <- match.arg(algorithm)
 

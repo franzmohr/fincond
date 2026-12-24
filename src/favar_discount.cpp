@@ -38,7 +38,7 @@
 using namespace fincond;
 
 // The exact block FAVAR behind add_posterior_coefficients.fcimodel() when the
-// algorithm is "FavarDiscount". Not exported: it takes the model object apart
+// algorithm is "FavarTvpDiscount". Not exported: it takes the model object apart
 // itself and assumes add_priors.fcimodel() has filled it in.
 //
 // [[Rcpp::export(.favar_discount)]]
@@ -79,8 +79,10 @@ Rcpp::List favar_discount(Rcpp::List object)
 
   const arma::vec lambda_mu = Rcpp::as<arma::vec>(prior_lambda["mu"]);  // n_z
   const arma::mat lambda_v = Rcpp::as<arma::mat>(prior_lambda["v"]);    // n_z^2
-  const arma::mat beta_mu = Rcpp::as<arma::mat>(prior_beta["mu"]);      // n_reg x n_z
-  const arma::mat beta_v = Rcpp::as<arma::mat>(prior_beta["v"]);        // n_reg^2
+  // The transition prior is a matrix normal, so the pair is `mean` and `cov`
+  // rather than the `mu` and `v` of a prior over the vectorised coefficients.
+  const arma::mat beta_mean = Rcpp::as<arma::mat>(prior_beta["mean"]);  // n_reg x n_z
+  const arma::mat beta_cov = Rcpp::as<arma::mat>(prior_beta["cov"]);    // n_reg^2
   const arma::vec factor_mu = Rcpp::as<arma::vec>(prior_factors["mu"]); // n_s
   const arma::mat factor_v = Rcpp::as<arma::mat>(prior_factors["v"]);   // n_s^2
   const double u_df = Rcpp::as<double>(prior_u["df"]);
@@ -204,8 +206,8 @@ Rcpp::List favar_discount(Rcpp::List object)
     const arma::mat z_lag = transition_regressors(z, p, n_const);
 
     {
-      arma::mat state = beta_mu; // n_reg x n_z
-      arma::mat s_cov = beta_v;
+      arma::mat state = beta_mean; // n_reg x n_z
+      arma::mat s_cov = beta_cov;
       double df = v_df;
       arma::mat d = v_df * v_scale;
 

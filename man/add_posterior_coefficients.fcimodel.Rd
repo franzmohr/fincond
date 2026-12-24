@@ -39,7 +39,7 @@ Runs the two-step algorithm of Koop and Korobilis (2014) and attaches the
 estimated paths to the model object.
 }
 \details{
-The name follows the \pkg{bvartools} generic it implements, but the
+The name follows the \pkg{bayests} generic it implements, but the
 estimator does not simulate and what it returns is not a posterior sample. Each
 element is one path of length \eqn{T}, the mean of the smoothed distribution
 at each period conditional on the discounted variances -- one number per

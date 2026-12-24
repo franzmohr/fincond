@@ -110,6 +110,12 @@ tvpvar_dma <- function(y, x = NULL, p = 1, constant = TRUE,
     stop("The grid has a single model. Use tvpvar() directly.")
   }
 
+  # The grid is checked whole, before any of it is estimated, so that a
+  # specification no discounted model can carry is one error rather than one per
+  # grid point. tvpvar() asks the same question of its own single pair.
+  bvartools::check_discount_specification(k = NCOL(y), delta_beta = delta_beta,
+                                          delta_sigma = delta_sigma)
+
   estimates <- vector("list", n_models)
   for (j in seq_len(n_models)) {
     estimates[[j]] <- tvpvar(y = y, x = x, p = p, constant = constant,

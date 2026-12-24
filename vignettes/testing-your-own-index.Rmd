@@ -414,7 +414,7 @@ strictly more honest rather than merely different.
 
 **The index is estimated, not observed.** Every ratio above treats the index as
 a known regressor. It is not, and under
-`algorithm = "FavarDiscount"` the size of that uncertainty can at least be
+`algorithm = "FavarTvpDiscount"` the size of that uncertainty can at least be
 looked at: `fci(model, level = 0.9)` returns a credible interval around the
 path. Carrying it through the second stage is not something the workflow here
 does.

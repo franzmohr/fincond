@@ -10,7 +10,7 @@
 #' the same shape.
 #' @param ... not used.
 #'
-#' @details The name follows the \pkg{bvartools} generic it implements, but the
+#' @details The name follows the \pkg{bayests} generic it implements, but the
 #' estimator does not simulate and what it returns is not a posterior sample. Each
 #' element is one path of length \eqn{T}, the mean of the smoothed distribution
 #' at each period conditional on the discounted variances -- one number per
@@ -80,11 +80,11 @@ add_posterior_coefficients.fcimodel <- function(object, posterior_function = NUL
         stop("Element 'model$algorithm' is missing. Was the object produced by ",
              "create_fcimodel?")
       }
-      if (!algorithm %in% c("FavarKk2014", "FavarDiscount")) {
+      if (!algorithm %in% c("FavarKk2014", "FavarTvpDiscount")) {
         stop("Algorithm '", algorithm, "' not supported.")
       }
 
-      if (algorithm == "FavarDiscount") {
+      if (algorithm == "FavarTvpDiscount") {
         object <- .favar_discount(object)
         paths <- c("factors", "factors_sd", "lambda", "lambda_sd", "lambda_df",
                    "beta", "beta_sd", "beta_df", "u_sigma", "v_sigma", "loglik")

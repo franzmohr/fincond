@@ -582,7 +582,11 @@ model2 <- create_fcimodel(y = at$macro, x = at$financial, p = 4, n = 2)
 model2 <- add_posterior_coefficients(add_priors(model2))
 
 first <- fci(model2, factor = 1, sign_on = "esi")
-second <- fci(model2, factor = 2)
+# A second factor needs an anchor of its own. Its average loading is near
+# zero -- it is orthogonal to the first, so the series it loads on point both
+# ways by construction -- and the default convention would decide its sign on
+# almost nothing. fci() warns about exactly this.
+second <- fci(model2, factor = 2, sign_on = "bank_loans_lt")
 
 round(c(first_vs_index = cor(first, index),
         second_vs_index = cor(second, index)), 3)
@@ -633,13 +637,13 @@ Austrian index is not an artefact of the discounting.
 
 What that table cannot show is how precisely any one of those paths is pinned
 down, because this estimator returns no posterior to take an interval from.
-Re-estimating with `algorithm = "FavarDiscount"` does, at much the same cost,
+Re-estimating with `algorithm = "FavarTvpDiscount"` does, at much the same cost,
 and on a sample this short the width of that band is worth knowing before two
 quarters are ranked against each other:
 
 ```{r decay-band}
 banded <- create_fcimodel(y = at$macro, x = at$financial, p = 4, n = 1,
-                          algorithm = "FavarDiscount")
+                          algorithm = "FavarTvpDiscount")
 banded <- add_posterior_coefficients(add_priors(banded))
 band <- fci(banded, sign_on = "esi", level = 0.9)
 

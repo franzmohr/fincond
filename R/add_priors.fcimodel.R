@@ -49,7 +49,13 @@
 #' covariance stops being updated, or the coefficients stop drifting.
 #'
 #' @return The model object, with the additional elements
-#' \item{priors}{A list of the prior specifications.}
+#' \item{priors}{A list of the prior specifications. The transition prior
+#' \code{beta} is the one element whose shape depends on the algorithm. A
+#' sampler takes a normal prior over the vectorised coefficients, so
+#' \code{"FavarKk2014"} gets \code{mu} and \code{v}; a discounted model takes a
+#' matrix normal prior over the coefficient matrix, so
+#' \code{"FavarTvpDiscount"} gets \code{mean} and \code{cov} instead, which are
+#' the names \pkg{bayests} uses for that pair throughout.}
 #' \item{data$factors}{A time-series object of the principal components the
 #' algorithm starts from.}
 #' and the forgetting factors in \code{model$decay}.
@@ -145,22 +151,24 @@ add_priors.fcimodel <- function(object,
     beta_mu <- matrix(.fci_scalar(beta, "mu", "beta"), n_beta)
     beta_v <- diag(.fci_positive(beta, "v", "beta"), n_beta)
   }
-  object[["priors"]][["beta"]] <- list(mu = beta_mu, v = beta_v)
-
-  # "FavarDiscount" needs the transition prior in the form the matrix normal
-  # block can carry: a mean of n_reg x n_z and a covariance that factorises as
-  # C kron Q, so only the n_reg x n_reg factor is stored. The Minnesota prior
-  # above does not factor that way -- it scales each equation by its own
-  # residual variance, which is exactly what the Kronecker form cannot express
-  # -- so the natural conjugate version is built instead, with the
-  # cross-equation scaling moved into Q where it belongs.
-  if (algorithm == "FavarDiscount") {
+  # A sampler is given a normal prior over the vectorised coefficients, so the
+  # pair is `mu` and `v`. A discounted model is given a matrix normal prior over
+  # the coefficient matrix instead, and the pair is `mean` and `cov` -- the
+  # names bayests uses for exactly this distinction. They are deliberately not
+  # the sampler's: a `mu` and a `v` of the wrong shape would be read as a prior
+  # over the vectorisation and the model would run against something other than
+  # what it was handed, without saying so.
+  if (algorithm == "FavarTvpDiscount") {
+    # The matrix normal block carries a mean of n_reg x n_z and a covariance
+    # that factorises as cov kron Q, so only the n_reg x n_reg regressor side is
+    # stored, in units of the transition error covariance. The Minnesota prior
+    # above does not factor that way -- it scales each equation by its own
+    # residual variance, which is exactly what the Kronecker form cannot express
+    # -- so the natural conjugate version is built instead, with the
+    # cross-equation scaling moved into Q where it belongs.
     n_reg <- n_z * p + as.integer(constant)
     kappa1 <- if (is.null(beta[["kappa1"]])) 0.1 else beta[["kappa1"]]
     scales <- .fci_state_variances(y, f, p)
-
-    object[["priors"]][["beta"]][["mu"]] <-
-      t(matrix(beta_mu, n_z, n_reg))
 
     diagonal <- numeric(n_reg)
     for (lag in seq_len(p)) {
@@ -171,7 +179,13 @@ add_priors.fcimodel <- function(object,
       # normally leaves it.
       diagonal[n_reg] <- 100 * kappa1
     }
-    object[["priors"]][["beta"]][["v"]] <- diag(diagonal, n_reg)
+
+    object[["priors"]][["beta"]] <-
+      list(type = "matrixnormal",
+           mean = t(matrix(beta_mu, n_z, n_reg)),
+           cov = diag(diagonal, n_reg))
+  } else {
+    object[["priors"]][["beta"]] <- list(mu = beta_mu, v = beta_v)
   }
 
   # State ----
@@ -187,10 +201,10 @@ add_priors.fcimodel <- function(object,
   object[["priors"]][["u"]] <- list(v = matrix(.fci_positive(u, "v", "u"), n_x))
   object[["priors"]][["v"]] <- list(v = matrix(.fci_positive(v, "v", "v"), n_z))
 
-  # Under "FavarDiscount" those two are no longer starting values of a moving
+  # Under "FavarTvpDiscount" those two are no longer starting values of a moving
   # average but the point estimates of genuine conjugate priors, so each needs
   # the degrees of freedom that says how much weight to give it.
-  if (algorithm == "FavarDiscount") {
+  if (algorithm == "FavarTvpDiscount") {
     u_df <- if (is.null(u[["df"]])) 3 else u[["df"]]
     if (length(u_df) != 1 || !is.finite(u_df) || u_df <= 0) {
       stop("Argument 'u$df' must be a single positive value.")

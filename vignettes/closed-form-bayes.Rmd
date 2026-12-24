@@ -111,10 +111,10 @@ fixed <- tvpvar(macro, p = 2, delta_beta = 1, delta_sigma = 1, smooth = FALSE)
 
 z <- as.matrix(fixed$data$z)
 y <- as.matrix(fixed$data$y)
-v_inv <- solve(fixed$priors$coefficients$v)
+v_inv <- solve(fixed$priors$coefficients$cov)
 n0 <- fixed$priors$sigma$df
 d0 <- n0 * fixed$priors$sigma$scale
-m0 <- fixed$priors$coefficients$mu
+m0 <- fixed$priors$coefficients$mean
 
 c_t <- solve(v_inv + crossprod(z))
 m_t <- c_t %*% (v_inv %*% m0 + crossprod(z, y))
@@ -185,14 +185,14 @@ question and not the second.
 
 ## The index, with an interval
 
-The factor model takes the same treatment. `algorithm = "FavarDiscount"` swaps
+The factor model takes the same treatment. `algorithm = "FavarTvpDiscount"` swaps
 both moving averages for conjugate discounting -- a normal gamma posterior per
 financial series for the loadings, and the matrix normal block above for the
 transition -- and `fci()` will then return an interval:
 
 ```{r favar}
 exact <- create_fcimodel(y = macro, x = koop$financial, p = 4, n = 1,
-                         algorithm = "FavarDiscount")
+                         algorithm = "FavarTvpDiscount")
 exact <- add_posterior_coefficients(add_priors(exact))
 
 published <- create_fcimodel(y = macro, x = koop$financial, p = 4, n = 1)
@@ -215,7 +215,7 @@ lines(dates, interval[, "fci"], lwd = 2, col = "firebrick")
 lines(dates, as.numeric(fci(published, sign_on = "vix")), lwd = 1.5,
       lty = "dashed", col = "grey20")
 abline(h = 0, lty = "dashed", col = "grey40")
-legend("topleft", legend = c("FavarDiscount", "FavarKk2014"),
+legend("topleft", legend = c("FavarTvpDiscount", "FavarKk2014"),
        col = c("firebrick", "grey20"), lty = c("solid", "dashed"), lwd = 2,
        bty = "n")
 ```

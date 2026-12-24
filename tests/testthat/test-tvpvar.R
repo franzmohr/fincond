@@ -53,8 +53,8 @@ test_that("without discounting the filter is the exact conjugate posterior", {
 
   z <- as.matrix(est$data$z)
   y_eff <- as.matrix(est$data$y)
-  m0 <- est$priors$coefficients$mu
-  c0_inv <- solve(est$priors$coefficients$v)
+  m0 <- est$priors$coefficients$mean
+  c0_inv <- solve(est$priors$coefficients$cov)
   n0 <- est$priors$sigma$df
   d0 <- n0 * est$priors$sigma$scale
 
@@ -88,8 +88,8 @@ test_that("the reported log likelihood is the multivariate t predictive", {
   y_eff <- as.matrix(est$data$y)
   k <- ncol(y_eff)
 
-  m <- est$priors$coefficients$mu
-  cc <- est$priors$coefficients$v
+  m <- est$priors$coefficients$mean
+  cc <- est$priors$coefficients$cov
   df <- est$priors$sigma$df
   d <- df * est$priors$sigma$scale
 
@@ -183,8 +183,54 @@ test_that("the estimator rejects what it cannot handle", {
   expect_error(tvpvar(y_na, p = 2), "missing values")
 
   # The degrees of freedom settle at 1 / (1 - delta_sigma) whatever the prior,
-  # so a short memory cannot carry a wide system.
+  # so a short memory cannot carry a wide system. Between k and k + 2 the
+  # inverse Wishart is proper but its mean need not exist, which is a warning.
   expect_warning(tvpvar(y, p = 2, delta_sigma = 0.7), "degrees of freedom")
+})
+
+test_that("a discount bayests refuses is refused here too", {
+  y <- make_data()
+
+  # Below k the inverse Wishart is improper, and that is a refusal every model
+  # of this family shares. It is asked of the framework rather than restated
+  # here, so the message is the framework's and a refusal added there arrives
+  # without this package being changed.
+  expect_error(tvpvar(y, p = 2, delta_sigma = 0.5), "too small for")
+  expect_error(tvpvar_dma(y, p = 1, delta_beta = c(0.98, 1),
+                          delta_sigma = c(0.5, 0.95)), "too small for")
+})
+
+test_that("tvpvar() agrees with the framework's own VarTvpDiscount", {
+  skip_on_cran()
+
+  # The same posterior has two implementations now -- this one, and the
+  # vendored BayesTS core that bvartools reaches as VarTvpDiscount -- so they
+  # are held to agreeing exactly rather than merely in distribution. Both are
+  # closed form and consume no random numbers, so anything above zero here is a
+  # divergence in the filter and not Monte Carlo error.
+  y <- make_data()
+  k <- ncol(y)
+  y_eff <- y[-(1:2), , drop = FALSE]
+  scale <- apply(y_eff, 2, stats::var)
+
+  est <- tvpvar(y, p = 2, delta_beta = 0.98, delta_sigma = 0.94)
+
+  bv <- bvartools::create_bvarmodel(
+    y, p = 2, deterministic = "const", algorithm = "discount",
+    delta_beta = 0.98, delta_sigma = 0.94,
+    iterations = 10, burnin = 0, thin = 1)
+  expect_equal(bv$model$algorithm, est$model$algorithm)
+
+  bv <- bvartools::add_priors(bv, coef = list(v_i = 1),
+                              sigma = list(df = k + 2, scale = scale))
+  bv <- bvartools::add_posterior_coefficients(bv)
+
+  expect_equal(unname(bv$posterior$a$mean),
+               unname(matrix(as.numeric(est$posterior$coefficients),
+                             nrow(y_eff))))
+  expect_equal(unname(bv$posterior$u_sigma$scale),
+               unname(matrix(as.numeric(est$posterior$sigma), nrow(y_eff))))
+  expect_equal(as.numeric(bv$posterior$df), as.numeric(est$posterior$df))
 })
 
 test_that("the estimator is deterministic", {

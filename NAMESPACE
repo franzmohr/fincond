@@ -15,8 +15,13 @@ export(normalise)
 export(tvpvar)
 export(tvpvar_dma)
 importFrom(Rcpp,sourceCpp)
-importFrom(bvartools,
+importFrom(bayests,
   add_posterior_coefficients,
   add_priors
+)
+importFrom(bvartools,
+  check_discount_specification,
+  create_bvarmodel,
+  minnesota_prior
 )
 useDynLib(fincond, .registration = TRUE)

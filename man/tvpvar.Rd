@@ -101,14 +101,22 @@ not mean revert, and one discount factor stands in for both the persistence
 and the variance of the volatility process, so \code{delta_sigma} is not the
 same object as the autoregressive parameter of a log volatility. Since the
 degrees of freedom converge to \eqn{1 / (1 - \delta_\sigma)} regardless of
-the prior, a small \code{delta_sigma} cannot support a large \eqn{K}; the
-function warns when it will not.
+the prior, a small \code{delta_sigma} cannot support a large \eqn{K}. Below
+\eqn{K} the inverse Wishart is improper and every scale read off it is
+meaningless, which \code{\link[bvartools]{check_discount_specification}}
+refuses for every model of this family alike. Between \eqn{K} and
+\eqn{K + 2} it is proper but its mean need not exist, which is a posterior
+estimate of \eqn{\Sigma_t} that is not an estimate of anything, so the
+function warns there as well.
 
 \code{priors} is a list with elements
 \describe{
-  \item{\code{coefficients}}{a list with \code{mu}, the prior mean of
-  \eqn{\Theta_0} as an \eqn{n \times K} matrix, and \code{v}, its
-  \eqn{n \times n} covariance factor. Default zero and the identity.}
+  \item{\code{coefficients}}{a list with \code{mean}, the prior mean of
+  \eqn{\Theta_0} as an \eqn{n \times K} matrix, and \code{cov}, its
+  \eqn{n \times n} covariance factor. Default zero and the identity. The
+  prior is a matrix normal, and the names are the \pkg{bayests} ones for
+  that, rather than the \code{mu} and \code{v_inv} of a prior over the
+  vectorised coefficients, which this is not.}
   \item{\code{sigma}}{a list with \code{df}, the prior degrees of freedom,
   and \code{scale}, the \eqn{K \times K} prior estimate of \eqn{\Sigma}.
   Default \eqn{K + 2} and the diagonal matrix of the sample variances of

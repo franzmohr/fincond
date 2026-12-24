@@ -14,13 +14,15 @@ fci <- function(object, ...) {
 #' is the index of Koop and Korobilis (2014) in a model with \code{n = 1}.
 #' @param sign_on the name or position of a column of \code{x} whose loading on
 #' the factor should be positive. Defaults to \code{NULL}, which orients the
-#' index so that the average loading across all series is positive. See
-#' 'Details'.
+#' index so that the average loading across all series is positive -- a
+#' convention that is only safe when the series point the same way, and that the
+#' function warns about when they do not. Pick a series that is strongly exposed
+#' to the index and whose direction is unambiguous. See 'Details'.
 #' @param standardize logical indicating whether the index should be rescaled to
 #' zero mean and unity variance. Defaults to \code{TRUE}.
 #' @param level the credible level of an interval around the index, or
 #' \code{NULL} for the index alone. Only available for models estimated with
-#' \code{algorithm = "FavarDiscount"}, which is the one that carries a
+#' \code{algorithm = "FavarTvpDiscount"}, which is the one that carries a
 #' posterior variance for the factor. See 'Details'.
 #'
 #' @details The sign and scale of a factor are not identified: multiplying the
@@ -35,7 +37,21 @@ fci <- function(object, ...) {
 #' with mixed data -- spreads rising as prices fall -- name a reference series
 #' with \code{sign_on} and read the index against it.
 #'
-#' An interval is available only under \code{"FavarDiscount"}, and conditions on
+#' Whichever convention applies, the sign rests on one number -- the average
+#' loading over the set, or the loading of the series named in \code{sign_on} --
+#' and the function warns when that number is small next to the loadings it is
+#' being told apart from, at present a quarter of the mean absolute loading.
+#' The warning is worth taking seriously, because the margin can be slim on data
+#' that look unambiguous. On the eighteen series of Koop and Korobilis (2014) the
+#' average loading is \eqn{-0.05} against a typical absolute loading of
+#' \eqn{1.01} -- a margin of 5\%, with eleven of the eighteen loadings positive,
+#' and \eqn{-0.09} against \eqn{1.07} under \code{"FavarTvpDiscount"}. Dropping
+#' the two volatility series from \code{x} is then enough to invert the index: it
+#' correlates with the full-set index at \eqn{-0.99}, tracing the same path and
+#' reading backwards. Nothing else in the output would say so. A warning does
+#' not change the orientation, which is a convention and is still applied.
+#'
+#' An interval is available only under \code{"FavarTvpDiscount"}, and conditions on
 #' the estimated parameter paths: it is the smoothed variance of the state the
 #' Kalman recursions return, which is exact given those paths but does not carry
 #' uncertainty about the loadings and the transition coefficients into the index.
@@ -86,7 +102,7 @@ fci.fcimodel <- function(object, factor = 1, sign_on = NULL,
     if (is.null(object[["posterior"]][["factors_sd"]])) {
       stop("This model carries no posterior variance for the factor, so no ",
            "interval can be computed from it. Estimate it with ",
-           "create_fcimodel(..., algorithm = \"FavarDiscount\").")
+           "create_fcimodel(..., algorithm = \"FavarTvpDiscount\").")
     }
     spread <- as.matrix(object[["posterior"]][["factors_sd"]])[, factor]
   }
@@ -100,6 +116,9 @@ fci.fcimodel <- function(object, factor = 1, sign_on = NULL,
     pos <- .fci_column(sign_on, colnames(load), "sign_on")
     mean_load[pos]
   }
+  .fci_warn_sign(reference, mean_load,
+                 if (is.null(sign_on)) NULL else colnames(load)[pos])
+
   if (is.finite(reference) && reference < 0) {
     index <- -index
   }
@@ -185,7 +204,9 @@ factor_loadings <- function(x, factor = 1, ...) {
 #' the time varying loadings of the financial variables, or \code{"sigma"} for
 #' the measurement error variances.
 #' @param factor an integer of the factor to plot.
-#' @param ... arguments passed forward to \code{\link[stats]{plot.ts}}.
+#' @param ... arguments passed forward to \code{\link{fci}} where
+#' \code{which = "fci"}, which is how the index is oriented, and to
+#' \code{\link[stats]{plot.ts}} otherwise.
 #'
 #' @return \code{NULL}, invisibly. Called for its side effect.
 #'
@@ -197,7 +218,8 @@ factor_loadings <- function(x, factor = 1, ...) {
 #' model <- add_priors(model)
 #' model <- add_posterior_coefficients(model)
 #'
-#' plot(model)
+#' # Oriented the same way fci() is, since plot() passes 'sign_on' on
+#' plot(model, sign_on = "vix")
 #'
 #' @export
 plot.fcimodel <- function(x, which = "fci", factor = 1, ...) {
@@ -299,4 +321,55 @@ print.fcimodel <- function(x, ...) {
     stop("Argument '", name, "' must be a column name or a position in 'x'.")
   }
   as.integer(value)
+}
+
+# The sign is decided by a single number: the average loading over the set
+# under the default convention, or the named series' own loading under
+# `sign_on`. Either way that number is being distinguished from zero, and in a
+# set of mixed-sign series the average is a small difference between large
+# opposing numbers. On the data of Koop and Korobilis (2014) it is -0.05
+# against a typical absolute loading of 1.01, a margin of 5%, with eleven of
+# the eighteen loadings positive -- so dropping two series is enough to invert
+# the index, which then tracks the same path and reads backwards. Nothing else
+# in the output would show that, which is why it is worth a warning.
+#
+# The warning decides nothing. Orientation is a convention, the convention is
+# still applied, and the margin is reported so that it can be judged. `label`
+# is the name of the reference series, or NULL for the default convention.
+.fci_warn_sign <- function(reference, mean_load, label) {
+
+  # A quarter of the typical loading. Below that the number deciding the sign
+  # is small next to the loadings it is being told apart from, which is the
+  # situation the warning is about; the threshold itself is a convention like
+  # the orientation it guards.
+  tolerance <- 0.25
+
+  typical <- mean(abs(mean_load))
+  if (!is.finite(reference) || !is.finite(typical) || typical == 0) {
+    return(invisible(NULL))
+  }
+  margin <- abs(reference) / typical
+  if (margin >= tolerance) {
+    return(invisible(NULL))
+  }
+
+  if (is.null(label)) {
+    warning("The sign of the index rests on an average loading of ",
+            signif(reference, 2), " against a typical absolute loading of ",
+            signif(typical, 2), ", a margin of ", round(100 * margin),
+            "%. The series in 'x' point in both directions, so the default ",
+            "convention is close to a tie here and a small change to the ",
+            "composition of 'x' can invert the whole index without changing ",
+            "its path. Name a reference series with 'sign_on' and read the ",
+            "index against it.", call. = FALSE)
+  } else {
+    warning("The loading of '", label, "', the series named in 'sign_on', ",
+            "averages ", signif(reference, 2), " against a typical absolute ",
+            "loading of ", signif(typical, 2), ", a margin of ",
+            round(100 * margin), "%. A series barely exposed to the index ",
+            "does not say which way the index points, so the orientation ",
+            "rests on very little. Name a series with a larger loading -- ",
+            "factor_loadings() shows them.", call. = FALSE)
+  }
+  invisible(NULL)
 }

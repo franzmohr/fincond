@@ -9,9 +9,12 @@ Financial conditions indices from the time varying parameter FAVAR of
 Koop and Korobilis (2014).
 
 Model objects follow the conventions of
-[bvartools](https://github.com/franzmohr/bvartools) and use its generics, so the
-workflow is the one that package and [dfmtools](https://github.com/franzmohr/dfmtools)
-use:
+[bayests](https://github.com/franzmohr/bayests-r), the infrastructure shared by
+the packages that run the samplers of the
+[BayesTS](https://github.com/franzmohr/BayesTS) library, and implement its
+generics, so the workflow is the one
+[bvartools](https://github.com/franzmohr/bvartools) and
+[dfmtools](https://github.com/franzmohr/dfmtools) use:
 
 ``` r
 library("fincond")
@@ -23,15 +26,15 @@ model <- add_priors(model)
 model <- add_posterior_coefficients(model)
 
 index <- fci(model, sign_on = "vix")
-plot(model)
+plot(model, sign_on = "vix")
 ```
 
-`algorithm = "FavarDiscount"` swaps the two variance blocks for their conjugate
+`algorithm = "FavarTvpDiscount"` swaps the two variance blocks for their conjugate
 counterparts and gives the index a credible interval:
 
 ``` r
 model <- create_fcimodel(y = koop$macro[[96]], x = koop$financial, p = 4, n = 1,
-                         algorithm = "FavarDiscount")
+                         algorithm = "FavarTvpDiscount")
 model <- add_posterior_coefficients(add_priors(model))
 band <- fci(model, sign_on = "vix", level = 0.9)   # lower, fci, upper
 ```
@@ -87,7 +90,7 @@ variances and posterior draws to go with them, use
 
 `algorithm` chooses between them. `"FavarKk2014"` is the published filter, in
 which both error covariances are exponentially weighted moving averages of past
-residuals and the coefficient drift is a forgetting factor. `"FavarDiscount"`
+residuals and the coefficient drift is a forgetting factor. `"FavarTvpDiscount"`
 keeps the same model and the same two step structure, and replaces the two
 moving averages with conjugate discounting:
 
@@ -185,6 +188,40 @@ sampler thirty separate chains and `tvpvar()` nothing at all, since a filter is
 recursive and one pass already reports the one step ahead predictive of every
 period.
 
+### Against the framework's own filter
+
+`bvartools` now estimates this same model itself, under the name
+`VarTvpDiscount`, and what runs it there is the vendored BayesTS core rather
+than a sampler. So there are two implementations of this posterior, and they
+should not merely agree in distribution. They agree to the bit. On
+`koop$macro[[96]]` with two lags, `delta_beta = 0.98` and `delta_sigma = 0.94`,
+given the same matrix normal coefficient prior and the same inverse Wishart:
+
+``` r
+y <- koop$macro[[96]]
+y_eff <- y[-(1:2), ]                     # tvpvar() drops the two presample rows
+k <- ncol(y)
+
+bv <- create_bvarmodel(y, p = 2, deterministic = "const",
+                       algorithm = "discount", delta_beta = 0.98,
+                       delta_sigma = 0.94, iterations = 10, burnin = 0, thin = 1)
+bv <- add_priors(bv, coef = list(v_i = 1),
+                 sigma = list(df = k + 2, scale = apply(y_eff, 2, var)))
+bv <- add_posterior_coefficients(bv)
+
+max(abs(bv$posterior$a$mean - est$posterior$coefficients))   # 0
+max(abs(bv$posterior$u_sigma$scale - est$posterior$sigma))   # 0
+max(abs(bv$posterior$df - est$posterior$df))                 # 0
+```
+
+Which to reach for is a question about the rest of the work rather than about
+the numbers. `bvartools` puts the model in the BayesTS file format, so it comes
+with the forecasting, impulse response and model comparison machinery of that
+package and with a model file that the `bayests` command line can be handed.
+`tvpvar()` is in-process and returns the whole filtered and smoothed path with
+the mixture intervals `tvpvar_dma()` averages over, which is what the index this
+package is for is built from.
+
 ## Two deviations from the published code
 
 * **Lags of the state.** The replication code never fills the lag blocks of the
@@ -226,7 +263,7 @@ failing on a warning just as the workflow does. The check output is left in
 the matrix, `--coverage` adds the `covr` pass from
 `.github/workflows/test-coverage.yaml`, and `--refresh` reinstalls the
 dependencies rather than reusing the cached image layer, which is what picks
-up a new `bvartools` commit.
+up a new `bayests` or `bvartools` commit.
 
 ## References
 

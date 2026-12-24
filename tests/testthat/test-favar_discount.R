@@ -7,7 +7,7 @@ make_discount_model <- function(tt = 90, n_y = 2, n_x = 6, p = 2, n = 1,
   y <- matrix(stats::rnorm(tt * n_y), tt, n_y)
   create_fcimodel(y = stats::ts(y, start = c(1990, 1), frequency = 4),
                   x = stats::ts(x, start = c(1990, 1), frequency = 4),
-                  p = p, n = n, algorithm = "FavarDiscount")
+                  p = p, n = n, algorithm = "FavarTvpDiscount")
 }
 
 test_that("the priors take the shape the matrix normal block needs", {
@@ -19,13 +19,19 @@ test_that("the priors take the shape the matrix normal block needs", {
   # The mean is a matrix and the covariance is only the regressor factor: the
   # equations share their design, so the rest of it is the transition
   # covariance and is not stored twice.
-  expect_equal(dim(model$priors$beta$mu), c(n_reg, n_z))
-  expect_equal(dim(model$priors$beta$v), c(n_reg, n_reg))
-  expect_true(all(diag(model$priors$beta$v) > 0))
+  expect_equal(dim(model$priors$beta$mean), c(n_reg, n_z))
+  expect_equal(dim(model$priors$beta$cov), c(n_reg, n_reg))
+  expect_true(all(diag(model$priors$beta$cov) > 0))
+
+  # A matrix normal prior, under the names bayests gives one, and not the
+  # vectorised pair a sampler would be handed.
+  expect_equal(model$priors$beta$type, "matrixnormal")
+  expect_null(model$priors$beta$mu)
+  expect_null(model$priors$beta$v)
 
   # A Minnesota prior shrinks longer lags harder, and the intercept is left
   # loose.
-  own <- diag(model$priors$beta$v)
+  own <- diag(model$priors$beta$cov)
   expect_true(all(own[n_z + seq_len(n_z)] < own[seq_len(n_z)]))
   expect_gt(own[n_reg], max(own[seq_len(n_z * 2)]))
 
@@ -148,7 +154,7 @@ test_that("the two estimators agree on the index itself", {
   skip_on_cran()
 
   discount <- create_fcimodel(y = koop$macro[[96]], x = koop$financial,
-                              p = 4, n = 1, algorithm = "FavarDiscount")
+                              p = 4, n = 1, algorithm = "FavarTvpDiscount")
   discount <- add_posterior_coefficients(add_priors(discount))
   published <- create_fcimodel(y = koop$macro[[96]], x = koop$financial,
                                p = 4, n = 1)

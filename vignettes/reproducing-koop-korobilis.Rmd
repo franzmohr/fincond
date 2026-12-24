@@ -83,13 +83,13 @@ priors on both error covariances with exponentially weighted moving averages of
 past squared residuals, and a moving average is a plug in, so the path plotted
 above is a single number per quarter with no uncertainty attached to it.
 
-`algorithm = "FavarDiscount"` keeps the same model and swaps those two moving
+`algorithm = "FavarTvpDiscount"` keeps the same model and swaps those two moving
 averages for conjugate discounting, which is exact Bayesian updating and costs
 about as much. `fci()` will then return an interval:
 
 ```{r interval-fit}
 exact <- create_fcimodel(y = koop$macro[[96]], x = koop$financial,
-                         p = 4, n = 1, algorithm = "FavarDiscount")
+                         p = 4, n = 1, algorithm = "FavarTvpDiscount")
 exact <- add_posterior_coefficients(add_priors(exact))
 
 interval <- fci(exact, sign_on = "vix", level = 0.9)
@@ -107,7 +107,7 @@ polygon(c(dates, rev(dates)),
 lines(dates, interval[, "fci"], lwd = 2, col = "firebrick")
 lines(dates, as.numeric(index), lwd = 1.5, lty = "dashed", col = "grey20")
 abline(h = 0, lty = "dashed", col = "grey40")
-legend("topleft", legend = c("FavarDiscount", "FavarKk2014"),
+legend("topleft", legend = c("FavarTvpDiscount", "FavarKk2014"),
        col = c("firebrick", "grey20"), lty = c("solid", "dashed"), lwd = 2,
        bty = "n")
 ```
