@@ -9,8 +9,8 @@
   lambda = list(mu = 0, v = 1),
   beta = list(mu = NULL, v = NULL, kappa1 = 0.1),
   factors = list(mu = 0, v = 10),
-  u = list(v = 0.1),
-  v = list(v = 0.1),
+  u = list(v = 0.1, df = 3),
+  v = list(v = 0.1, df = NULL),
   decay = list(u = 0.96, v = 0.96, lambda = 0.99, beta = 0.99),
   ...
 )
@@ -46,7 +46,13 @@ See 'Details'.}
 }
 \value{
 The model object, with the additional elements
-\item{priors}{A list of the prior specifications.}
+\item{priors}{A list of the prior specifications. The transition prior
+\code{beta} is the one element whose shape depends on the algorithm. A
+sampler takes a normal prior over the vectorised coefficients, so
+\code{"FavarKk2014"} gets \code{mu} and \code{v}; a discounted model takes a
+matrix normal prior over the coefficient matrix, so
+\code{"FavarTvpDiscount"} gets \code{mean} and \code{cov} instead, which are
+the names \pkg{bayests} uses for that pair throughout.}
 \item{data$factors}{A time-series object of the principal components the
 algorithm starts from.}
 and the forgetting factors in \code{model$decay}.

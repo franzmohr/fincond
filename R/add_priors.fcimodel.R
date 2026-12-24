@@ -49,7 +49,13 @@
 #' covariance stops being updated, or the coefficients stop drifting.
 #'
 #' @return The model object, with the additional elements
-#' \item{priors}{A list of the prior specifications.}
+#' \item{priors}{A list of the prior specifications. The transition prior
+#' \code{beta} is the one element whose shape depends on the algorithm. A
+#' sampler takes a normal prior over the vectorised coefficients, so
+#' \code{"FavarKk2014"} gets \code{mu} and \code{v}; a discounted model takes a
+#' matrix normal prior over the coefficient matrix, so
+#' \code{"FavarTvpDiscount"} gets \code{mean} and \code{cov} instead, which are
+#' the names \pkg{bayests} uses for that pair throughout.}
 #' \item{data$factors}{A time-series object of the principal components the
 #' algorithm starts from.}
 #' and the forgetting factors in \code{model$decay}.
@@ -76,8 +82,8 @@ add_priors.fcimodel <- function(object,
                                 lambda = list(mu = 0, v = 1),
                                 beta = list(mu = NULL, v = NULL, kappa1 = 0.1),
                                 factors = list(mu = 0, v = 10),
-                                u = list(v = 0.1),
-                                v = list(v = 0.1),
+                                u = list(v = 0.1, df = 3),
+                                v = list(v = 0.1, df = NULL),
                                 decay = list(u = 0.96, v = 0.96,
                                              lambda = 0.99, beta = 0.99),
                                 ...) {
@@ -87,6 +93,10 @@ add_priors.fcimodel <- function(object,
   n_y <- object[["model"]][["n_y"]]
   n_x <- object[["model"]][["n_x"]]
   constant <- object[["model"]][["constant"]]
+  algorithm <- object[["model"]][["algorithm"]]
+  if (is.null(algorithm)) {
+    algorithm <- "FavarKk2014"
+  }
   if (is.null(n) || is.null(p) || is.null(n_y)) {
     stop("Element 'model' is incomplete. Was the object produced by create_fcimodel?")
   }
@@ -141,7 +151,42 @@ add_priors.fcimodel <- function(object,
     beta_mu <- matrix(.fci_scalar(beta, "mu", "beta"), n_beta)
     beta_v <- diag(.fci_positive(beta, "v", "beta"), n_beta)
   }
-  object[["priors"]][["beta"]] <- list(mu = beta_mu, v = beta_v)
+  # A sampler is given a normal prior over the vectorised coefficients, so the
+  # pair is `mu` and `v`. A discounted model is given a matrix normal prior over
+  # the coefficient matrix instead, and the pair is `mean` and `cov` -- the
+  # names bayests uses for exactly this distinction. They are deliberately not
+  # the sampler's: a `mu` and a `v` of the wrong shape would be read as a prior
+  # over the vectorisation and the model would run against something other than
+  # what it was handed, without saying so.
+  if (algorithm == "FavarTvpDiscount") {
+    # The matrix normal block carries a mean of n_reg x n_z and a covariance
+    # that factorises as cov kron Q, so only the n_reg x n_reg regressor side is
+    # stored, in units of the transition error covariance. The Minnesota prior
+    # above does not factor that way -- it scales each equation by its own
+    # residual variance, which is exactly what the Kronecker form cannot express
+    # -- so the natural conjugate version is built instead, with the
+    # cross-equation scaling moved into Q where it belongs.
+    n_reg <- n_z * p + as.integer(constant)
+    kappa1 <- if (is.null(beta[["kappa1"]])) 0.1 else beta[["kappa1"]]
+    scales <- .fci_state_variances(y, f, p)
+
+    diagonal <- numeric(n_reg)
+    for (lag in seq_len(p)) {
+      diagonal[(lag - 1) * n_z + seq_len(n_z)] <- kappa1 / (lag^2 * scales)
+    }
+    if (constant) {
+      # The intercept is left essentially unrestricted, as a Minnesota prior
+      # normally leaves it.
+      diagonal[n_reg] <- 100 * kappa1
+    }
+
+    object[["priors"]][["beta"]] <-
+      list(type = "matrixnormal",
+           mean = t(matrix(beta_mu, n_z, n_reg)),
+           cov = diag(diagonal, n_reg))
+  } else {
+    object[["priors"]][["beta"]] <- list(mu = beta_mu, v = beta_v)
+  }
 
   # State ----
   object[["priors"]][["factors"]] <-
@@ -155,6 +200,36 @@ add_priors.fcimodel <- function(object,
   # its diagonal here.
   object[["priors"]][["u"]] <- list(v = matrix(.fci_positive(u, "v", "u"), n_x))
   object[["priors"]][["v"]] <- list(v = matrix(.fci_positive(v, "v", "v"), n_z))
+
+  # Under "FavarTvpDiscount" those two are no longer starting values of a moving
+  # average but the point estimates of genuine conjugate priors, so each needs
+  # the degrees of freedom that says how much weight to give it.
+  if (algorithm == "FavarTvpDiscount") {
+    u_df <- if (is.null(u[["df"]])) 3 else u[["df"]]
+    if (length(u_df) != 1 || !is.finite(u_df) || u_df <= 0) {
+      stop("Argument 'u$df' must be a single positive value.")
+    }
+    v_df <- if (is.null(v[["df"]])) n_z + 2 else v[["df"]]
+    if (length(v_df) != 1 || !is.finite(v_df) || v_df <= 0) {
+      stop("Argument 'v$df' must be a single positive value.")
+    }
+    object[["priors"]][["u"]][["df"]] <- as.numeric(u_df)
+    object[["priors"]][["v"]][["df"]] <- as.numeric(v_df)
+    object[["priors"]][["v"]][["scale"]] <-
+      diag(.fci_positive(v, "v", "v"), n_z)
+
+    for (i in c("u", "v")) {
+      settled <- 1 / (1 - object[["model"]][["decay"]][[i]])
+      if (object[["model"]][["decay"]][[i]] < 1 && settled < n_z + 2) {
+        warning("With decay$", i, " = ", object[["model"]][["decay"]][[i]],
+                " the degrees of freedom settle at ",
+                format(settled, digits = 3),
+                ", which is too few for a ", n_z,
+                " variable state. Raise it above ",
+                format(1 - 1 / (n_z + 2), digits = 4), ".")
+      }
+    }
+  }
 
   return(object)
 }
@@ -200,6 +275,23 @@ add_priors.fcimodel <- function(object,
     stop("Argument '", name, "$", field, "' must be larger than 0.")
   }
   value
+}
+
+# The residual variance of a univariate autoregression on each series of the
+# state, which is what a natural conjugate Minnesota prior scales the equations
+# by. A series too short for `p` lags falls back on its own variance.
+.fci_state_variances <- function(y, f, p) {
+  z <- cbind(as.matrix(y), as.matrix(f))
+  vapply(seq_len(ncol(z)), function(j) {
+    series <- z[, j]
+    fit <- try(stats::ar.ols(series, order.max = p, aic = FALSE,
+                             demean = TRUE, intercept = TRUE), silent = TRUE)
+    if (inherits(fit, "try-error") || !is.finite(fit[["var.pred"]]) ||
+        fit[["var.pred"]] <= 0) {
+      return(stats::var(series))
+    }
+    as.numeric(fit[["var.pred"]])
+  }, numeric(1))
 }
 
 # The first `n` principal components, scaled the way Koop and Korobilis scale

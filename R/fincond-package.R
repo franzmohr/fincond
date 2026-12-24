@@ -5,8 +5,10 @@
 #'
 #' @section The workflow:
 #'
-#' The package follows the conventions of \pkg{bvartools} and uses its generics,
-#' so a model is built up in the same three steps:
+#' The package follows the conventions of \pkg{bayests}, the infrastructure
+#' shared by the packages that run the samplers of the BayesTS library, and
+#' implements its generics, so a model is built up in the same three steps as a
+#' \pkg{bvartools} one:
 #'
 #' \preformatted{
 #' model <- create_fcimodel(y = macro, x = financial, p = 4, n = 1)
@@ -57,6 +59,8 @@
 #'
 #' @useDynLib fincond, .registration = TRUE
 #' @importFrom Rcpp sourceCpp
-#' @importFrom bvartools add_priors add_posterior_coefficients
+#' @importFrom bayests add_priors add_posterior_coefficients
+#' @importFrom bvartools check_discount_specification create_bvarmodel
+#'   minnesota_prior
 #' @keywords internal
 "_PACKAGE"

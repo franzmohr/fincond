@@ -15,7 +15,9 @@ the measurement error variances.}
 
 \item{factor}{an integer of the factor to plot.}
 
-\item{...}{arguments passed forward to \code{\link[stats]{plot.ts}}.}
+\item{...}{arguments passed forward to \code{\link{fci}} where
+\code{which = "fci"}, which is how the index is oriented, and to
+\code{\link[stats]{plot.ts}} otherwise.}
 }
 \value{
 \code{NULL}, invisibly. Called for its side effect.
@@ -31,6 +33,7 @@ model <- create_fcimodel(y = koop$macro[[96]], x = koop$financial, p = 4, n = 1)
 model <- add_priors(model)
 model <- add_posterior_coefficients(model)
 
-plot(model)
+# Oriented the same way fci() is, since plot() passes 'sign_on' on
+plot(model, sign_on = "vix")
 
 }

@@ -12,8 +12,10 @@ FAVAR of Koop and Korobilis (2014).
 \section{The workflow}{
 
 
-The package follows the conventions of \pkg{bvartools} and uses its generics,
-so a model is built up in the same three steps:
+The package follows the conventions of \pkg{bayests}, the infrastructure
+shared by the packages that run the samplers of the BayesTS library, and
+implements its generics, so a model is built up in the same three steps as a
+\pkg{bvartools} one:
 
 \preformatted{
 model <- create_fcimodel(y = macro, x = financial, p = 4, n = 1)

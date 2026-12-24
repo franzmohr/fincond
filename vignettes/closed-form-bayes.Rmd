@@ -1,0 +1,264 @@
+---
+title: "Closed form Bayesian estimation"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Closed form Bayesian estimation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5
+)
+```
+
+`vignette("reproducing-koop-korobilis")` runs the estimator the package was
+written for. That estimator replaces the priors on both error covariances with
+exponentially weighted moving averages of past squared residuals, which is what
+makes it fast and also what stops it being Bayesian: a moving average is a plug
+in, not a posterior, so the single path it returns per quantity carries no
+uncertainty with it.
+
+The moving averages are not the only way to discount. The same forgetting can be
+done conjugately, at the same cost, and then every recursion is exact Bayesian
+updating and the output is a posterior with intervals that mean what they say.
+This vignette covers the three places the package now does that: a time varying
+parameter VAR, an average over how much drift to allow, and the factor model
+itself.
+
+```{r setup}
+library("fincond")
+
+data("koop")
+
+macro <- koop$macro[[96]]
+colnames(macro)
+```
+
+## A VAR whose coefficients and volatility both move
+
+`tvpvar()` estimates
+
+$$y_t' = z_t' \Theta_t + e_t', \qquad e_t \sim N(0, \Sigma_t)$$
+
+with $\Theta_t$ a random walk and $\Sigma_t$ drifting as well. Two discount
+factors govern them: `delta_beta` for the coefficients and `delta_sigma` for the
+error precision. One means the corresponding quantity does not move.
+
+```{r tvpvar-fit}
+est <- tvpvar(macro, p = 2, delta_beta = 0.98, delta_sigma = 0.94)
+est
+```
+
+Nothing there is a plug in. A discount is a model rather than a shortcut: the
+predicted state covariance $R_t = C_{t-1}/\delta_\beta$ is exactly what a random
+walk implies when its innovation covariance is $((1-\delta_\beta)/\delta_\beta)
+C_{t-1}$, which depends on the data only through the past and so describes a
+perfectly ordinary state space model. Discounting the Wishart posterior of the
+error precision each period is a stochastic volatility law in its own right --
+multiplicative beta shocks to the precision, where a Kim, Shephard and Chib
+sampler uses a Gaussian autoregression in the log variance.
+
+So the volatility path is a posterior estimate rather than a weighted average of
+past residuals:
+
+```{r tvpvar-vol}
+# sigma holds the whole covariance matrix per period, vectorised by column, so
+# the variances sit on every (k + 1)-th column.
+k <- ncol(macro)
+volatility <- sqrt(est$posterior$sigma[, seq(1, k * k, by = k + 1)])
+colnames(volatility) <- colnames(macro)
+
+ts.plot(volatility, col = c("firebrick", "grey30", "steelblue"), lwd = 1.5,
+        ylab = "Standard deviation", xlab = "",
+        main = "Estimated volatility")
+legend("topright", legend = colnames(macro),
+       col = c("firebrick", "grey30", "steelblue"), lwd = 1.5, bty = "n")
+```
+
+And every coefficient comes with an interval. The posterior of $\Theta_t$ is
+matrix Student t, so `coefficients_lower` and `coefficients_upper` are
+quantiles of an actual distribution:
+
+```{r tvpvar-coef}
+own <- "p_p.l1"
+band <- cbind(est$posterior$coefficients_lower[, own],
+              est$posterior$coefficients[, own],
+              est$posterior$coefficients_upper[, own])
+
+dates <- as.numeric(time(est$posterior$coefficients))
+plot(dates, band[, 2], type = "n", ylim = range(band), xlab = "",
+     ylab = "Coefficient", main = "Inflation on its own first lag")
+polygon(c(dates, rev(dates)), c(band[, 1], rev(band[, 3])),
+        col = "grey85", border = NA)
+lines(dates, band[, 2], lwd = 2, col = "firebrick")
+abline(h = 0, lty = "dashed", col = "grey40")
+```
+
+## What makes the intervals credible intervals
+
+The claim is checkable rather than rhetorical. Set both discount factors to one
+and the model is a constant coefficient VAR with a constant covariance, whose
+matrix normal inverse Wishart posterior has a closed form. The final period of
+the filter then has a known answer:
+
+```{r conjugate-check}
+fixed <- tvpvar(macro, p = 2, delta_beta = 1, delta_sigma = 1, smooth = FALSE)
+
+z <- as.matrix(fixed$data$z)
+y <- as.matrix(fixed$data$y)
+v_inv <- solve(fixed$priors$coefficients$cov)
+n0 <- fixed$priors$sigma$df
+d0 <- n0 * fixed$priors$sigma$scale
+m0 <- fixed$priors$coefficients$mean
+
+c_t <- solve(v_inv + crossprod(z))
+m_t <- c_t %*% (v_inv %*% m0 + crossprod(z, y))
+
+last <- nrow(y)
+filtered <- as.numeric(fixed$posterior$coefficients[last, ])
+max(abs(filtered - as.numeric(t(m_t)))) / max(abs(filtered))
+```
+
+That is the accumulated rounding of a few thousand floating point operations,
+not agreement to three decimals: the recursion is not an approximation of the
+closed form, it is the closed form computed one period at a time. The same holds
+for the covariance and for the reported scales, and the package's test suite
+checks all of them.
+
+## How much drift to allow
+
+The discount factors are the only real choice, and they do not have to be
+guessed at. `loglik` is the one step ahead predictive log density -- the density
+the model assigned to each observation before seeing it -- so the settings can
+be scored against each other on the sample itself:
+
+```{r grid}
+grid <- expand.grid(delta_beta = c(0.96, 0.98, 1), delta_sigma = c(0.94, 0.96, 1))
+grid$loglik <- apply(grid, 1, function(g) {
+  sum(tvpvar(macro, p = 2, delta_beta = g[1], delta_sigma = g[2],
+             smooth = FALSE)$posterior$loglik)
+})
+grid[order(-grid$loglik), ]
+```
+
+Drifting volatility earns its place decisively on this sample -- some
+seventy-five log points over holding it fixed -- and drifting coefficients earn
+theirs comfortably as well. Rather than pick one row, `tvpvar_dma()`
+carries all of them and weights each period by how well each model has predicted
+so far, in the manner of Raftery, Kárný and Ettler (2010):
+
+```{r dma}
+averaged <- tvpvar_dma(macro, p = 2,
+                       delta_beta = c(0.96, 0.98, 1),
+                       delta_sigma = c(0.94, 0.96, 1),
+                       alpha = 0.99)
+averaged
+```
+
+At `alpha = 1` those weights are exact posterior model probabilities. Below one
+they forget, which is what lets the preferred amount of drift change over the
+sample:
+
+```{r dma-weights}
+drifting <- averaged$models$delta_sigma < 1
+moving <- ts(rowSums(as.matrix(averaged$weights)[, drifting, drop = FALSE]),
+             start = start(averaged$weights),
+             frequency = frequency(averaged$weights))
+
+plot(moving, ylim = c(0, 1), ylab = "Probability", xlab = "",
+     main = "Weight on drifting volatility")
+abline(h = 0.5, lty = "dashed", col = "grey40")
+```
+
+One caveat on reading any of this as model selection.
+`vignette("testing-your-own-index")` reports that `loglik` did not track
+out-of-sample accuracy there, and that finding stands. It is about a different
+question: whether an index extracted from the model forecasts unemployment in a
+second stage. A predictive likelihood ranks density forecasts of the model's own
+variables, which is what it is a proper scoring rule for. Use it for the first
+question and not the second.
+
+## The index, with an interval
+
+The factor model takes the same treatment. `algorithm = "FavarTvpDiscount"` swaps
+both moving averages for conjugate discounting -- a normal gamma posterior per
+financial series for the loadings, and the matrix normal block above for the
+transition -- and `fci()` will then return an interval:
+
+```{r favar}
+exact <- create_fcimodel(y = macro, x = koop$financial, p = 4, n = 1,
+                         algorithm = "FavarTvpDiscount")
+exact <- add_posterior_coefficients(add_priors(exact))
+
+published <- create_fcimodel(y = macro, x = koop$financial, p = 4, n = 1)
+published <- add_posterior_coefficients(add_priors(published))
+
+interval <- fci(exact, sign_on = "vix", level = 0.9)
+head(round(interval, 3), 3)
+```
+
+```{r favar-plot}
+dates <- as.numeric(time(interval))
+
+plot(dates, interval[, "fci"], type = "n", ylim = range(interval),
+     xlab = "", ylab = "Index",
+     main = "Financial conditions index, 90% credible interval")
+polygon(c(dates, rev(dates)),
+        c(interval[, "lower"], rev(interval[, "upper"])),
+        col = "grey85", border = NA)
+lines(dates, interval[, "fci"], lwd = 2, col = "firebrick")
+lines(dates, as.numeric(fci(published, sign_on = "vix")), lwd = 1.5,
+      lty = "dashed", col = "grey20")
+abline(h = 0, lty = "dashed", col = "grey40")
+legend("topleft", legend = c("FavarTvpDiscount", "FavarKk2014"),
+       col = c("firebrick", "grey20"), lty = c("solid", "dashed"), lwd = 2,
+       bty = "n")
+```
+
+The index itself barely moves. That is the point rather than a disappointment:
+
+```{r favar-compare}
+c(correlation = round(cor(as.numeric(interval[, "fci"]),
+                          as.numeric(fci(published, sign_on = "vix"))), 3),
+  loglik_discount = round(sum(exact$posterior$loglik, na.rm = TRUE)),
+  loglik_published = round(sum(published$posterior$loglik, na.rm = TRUE)))
+```
+
+The conjugate blocks change what is known about the index, not where it goes.
+Both estimators put the peak in the same quarter and agree on the ordering of
+episodes; what the second one adds is the band, and a better one step ahead
+predictive density on the identical scoring rule.
+
+## What is still approximate
+
+One thing, and it is the factor's doing. The parameters are estimated
+conditional on a point factor path and the factor conditional on point
+parameters, iterated to a fixed point. That is a Gibbs sampler with both draws
+replaced by their conditional means, and no amount of conjugacy inside the
+blocks repairs it: uncertainty about the factor never reaches the loadings.
+
+So the interval above is exact given the estimated parameter paths and narrower
+than a simulated one would be. `tvpvar()` has no such problem, because it has no
+second block to condition on -- there the whole thing is exact end to end.
+
+For a fully simulated dynamic factor model, with draws rather than conditional
+means, use [dfmtools](https://github.com/franzmohr/dfmtools).
+
+## References
+
+Koop, G., & Korobilis, D. (2014). A new index of financial conditions.
+*European Economic Review, 71*, 101--116.
+
+Raftery, A. E., Kárný, M., & Ettler, P. (2010). Online prediction under model
+uncertainty via dynamic model averaging. *Technometrics, 52*(1), 52--66.
+
+Uhlig, H. (1997). Bayesian vector autoregressions with stochastic volatility.
+*Econometrica, 65*(1), 59--73.
+
+West, M., & Harrison, J. (1997). *Bayesian forecasting and dynamic models*
+(2nd ed.). New York: Springer.

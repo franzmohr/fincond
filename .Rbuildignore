@@ -3,3 +3,6 @@
 ^data-raw$
 ^\.github$
 ^LICENSE\.md$
+^fincond_test\.R$
+^tools$
+^check-docker$
