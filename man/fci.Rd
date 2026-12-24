@@ -7,7 +7,7 @@
 \usage{
 fci(object, ...)
 
-\method{fci}{fcimodel}(object, factor = 1, sign_on = NULL, standardize = TRUE, ...)
+\method{fci}{fcimodel}(object, factor = 1, sign_on = NULL, standardize = TRUE, level = NULL, ...)
 }
 \arguments{
 \item{object}{an object containing an estimated model.}
@@ -19,14 +19,22 @@ is the index of Koop and Korobilis (2014) in a model with \code{n = 1}.}
 
 \item{sign_on}{the name or position of a column of \code{x} whose loading on
 the factor should be positive. Defaults to \code{NULL}, which orients the
-index so that the average loading across all series is positive. See
-'Details'.}
+index so that the average loading across all series is positive -- a
+convention that is only safe when the series point the same way, and that the
+function warns about when they do not. Pick a series that is strongly exposed
+to the index and whose direction is unambiguous. See 'Details'.}
 
 \item{standardize}{logical indicating whether the index should be rescaled to
 zero mean and unity variance. Defaults to \code{TRUE}.}
+
+\item{level}{the credible level of an interval around the index, or
+\code{NULL} for the index alone. Only available for models estimated with
+\code{algorithm = "FavarTvpDiscount"}, which is the one that carries a
+posterior variance for the factor. See 'Details'.}
 }
 \value{
-A time-series object.
+A time-series object. With \code{level} it has the three columns
+\code{lower}, \code{fci} and \code{upper}.
 }
 \description{
 Extracts the estimated index from a model object and fixes its sign.
@@ -43,6 +51,27 @@ variables is positive: the index then moves with the typical series in
 \code{x}. That is only meaningful when those series point the same way, so
 with mixed data -- spreads rising as prices fall -- name a reference series
 with \code{sign_on} and read the index against it.
+
+Whichever convention applies, the sign rests on one number -- the average
+loading over the set, or the loading of the series named in \code{sign_on} --
+and the function warns when that number is small next to the loadings it is
+being told apart from, at present a quarter of the mean absolute loading.
+The warning is worth taking seriously, because the margin can be slim on data
+that look unambiguous. On the eighteen series of Koop and Korobilis (2014) the
+average loading is \eqn{-0.05} against a typical absolute loading of
+\eqn{1.01} -- a margin of 5\%, with eleven of the eighteen loadings positive,
+and \eqn{-0.09} against \eqn{1.07} under \code{"FavarTvpDiscount"}. Dropping
+the two volatility series from \code{x} is then enough to invert the index: it
+correlates with the full-set index at \eqn{-0.99}, tracing the same path and
+reading backwards. Nothing else in the output would say so. A warning does
+not change the orientation, which is a convention and is still applied.
+
+An interval is available only under \code{"FavarTvpDiscount"}, and conditions on
+the estimated parameter paths: it is the smoothed variance of the state the
+Kalman recursions return, which is exact given those paths but does not carry
+uncertainty about the loadings and the transition coefficients into the index.
+That is the one approximation the factor forces on the estimator, and the
+interval is narrower than a simulated one for exactly that reason.
 }
 \examples{
 

@@ -10,7 +10,7 @@
 #' the same shape.
 #' @param ... not used.
 #'
-#' @details The name follows the \pkg{bvartools} generic it implements, but the
+#' @details The name follows the \pkg{bayests} generic it implements, but the
 #' estimator does not simulate and what it returns is not a posterior sample. Each
 #' element is one path of length \eqn{T}, the mean of the smoothed distribution
 #' at each period conditional on the discounted variances -- one number per
@@ -80,16 +80,23 @@ add_posterior_coefficients.fcimodel <- function(object, posterior_function = NUL
         stop("Element 'model$algorithm' is missing. Was the object produced by ",
              "create_fcimodel?")
       }
-      if (algorithm != "FavarKk2014") {
+      if (!algorithm %in% c("FavarKk2014", "FavarTvpDiscount")) {
         stop("Algorithm '", algorithm, "' not supported.")
       }
 
-      object <- .kk_favar(object)
+      if (algorithm == "FavarTvpDiscount") {
+        object <- .favar_discount(object)
+        paths <- c("factors", "factors_sd", "lambda", "lambda_sd", "lambda_df",
+                   "beta", "beta_sd", "beta_df", "u_sigma", "v_sigma", "loglik")
+      } else {
+        object <- .kk_favar(object)
+        paths <- c("factors", "lambda", "beta", "u_sigma", "v_sigma", "loglik")
+      }
 
       # Every estimated quantity is a path over the sample, so every one of them
       # is given the sample's dates.
       tsp_y <- stats::tsp(model[["data"]][["y"]])
-      for (i in c("factors", "lambda", "beta", "u_sigma", "v_sigma", "loglik")) {
+      for (i in paths) {
         object[["posterior"]][[i]] <-
           stats::ts(object[["posterior"]][[i]],
                     start = tsp_y[1], frequency = tsp_y[3])

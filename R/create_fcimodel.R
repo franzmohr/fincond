@@ -19,6 +19,13 @@
 #' factor extracted from series of different scales is a factor of the largest of
 #' them, so this should only be switched off for data that are already
 #' comparable.
+#' @param algorithm the estimator to use. \code{"FavarKk2014"} is the filter of
+#' Koop and Korobilis (2014), in which the variances are forgetting factors and
+#' the result is one path per quantity rather than a posterior.
+#' \code{"FavarTvpDiscount"} replaces the two variance blocks with their conjugate
+#' discounted counterparts, which makes both parameter blocks exact Bayesian
+#' updating and attaches credible intervals to the loadings, the coefficients
+#' and the index. See \code{\link{add_priors.fcimodel}} for what each one needs.
 #' @param iterations an integer of passes of the two-step algorithm. Defaults to
 #' \code{1}, which is the estimator as published. This is \emph{not} a number of
 #' MCMC draws: the model is not simulated. See 'Details'.
@@ -98,7 +105,10 @@
 #'
 #' @export
 create_fcimodel <- function(y, x, p = 4, n = 1, constant = TRUE,
-                            normalize_x = TRUE, iterations = 1) {
+                            normalize_x = TRUE, iterations = 1,
+                            algorithm = c("FavarKk2014", "FavarTvpDiscount")) {
+
+  algorithm <- match.arg(algorithm)
 
   # Input checks ----
   if (!"ts" %in% class(y)) {
@@ -183,7 +193,7 @@ create_fcimodel <- function(y, x, p = 4, n = 1, constant = TRUE,
   model$type <- "FCI"
   # The estimator add_posterior_coefficients dispatches on. Named rather than
   # derived at the point of use, so that the object says what produced it.
-  model$algorithm <- "FavarKk2014"
+  model$algorithm <- algorithm
   model$n_y <- n_y
   model$n_x <- n_x
   model$n_missing <- n_missing
